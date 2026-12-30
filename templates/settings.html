@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nature Gallery — Settings</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ asset_version }}">
+</head>
+<body data-theme="dark">
+<header>
+    <div class="top-row">
+        <h1>Nature Gallery — Settings</h1>
+        <a href="/">Back to gallery</a>
+    </div>
+</header>
+
+{% if message %}
+<p class="notice">{{ message }}</p>
+{% endif %}
+
+{% if not yt_key %}
+<p class="error">
+    No YouTube API key is set yet. Search needs a YouTube Data API v3 key.
+    Paste one below and save — it is stored locally in
+    <code>{{ env_path }}</code> (never committed to GitHub).
+</p>
+{% endif %}
+
+<section>
+    <form method="post" action="/settings" class="settings-form">
+        <label for="YT_KEY">YouTube API key {% if yt_key %}(configured){% else %}(required){% endif %}</label>
+        <input id="YT_KEY" name="YT_KEY" type="text" autocomplete="off"
+               placeholder="Paste your YouTube Data API v3 key"
+               value="">
+
+        <label for="FB_APP_ID">Facebook App ID (optional, for Instagram)</label>
+        <input id="FB_APP_ID" name="FB_APP_ID" type="text" autocomplete="off"
+               value="{{ fb_app_id }}">
+
+        <label for="FB_APP_SECRET">Facebook App Secret (optional)
+            {% if fb_secret_set %} — currently set{% endif %}</label>
+        <input id="FB_APP_SECRET" name="FB_APP_SECRET" type="text" autocomplete="off"
+               placeholder="Leave blank to keep the current secret"
+               value="">
+
+        <label for="FB_CONFIG_ID">Facebook Config ID (optional)</label>
+        <input id="FB_CONFIG_ID" name="FB_CONFIG_ID" type="text" autocomplete="off"
+               value="{{ fb_config_id }}">
+
+        <label for="APP_BASE_URL">Public base URL for OAuth callback (optional)</label>
+        <input id="APP_BASE_URL" name="APP_BASE_URL" type="text" autocomplete="off"
+               placeholder="http://localhost:5000"
+               value="{{ app_base_url }}">
+
+        <div class="actions">
+            <button type="submit">Save settings</button>
+            <a href="/">Back to gallery</a>
+        </div>
+    </form>
+</section>
+
+<p class="small">
+    Stored in <code>{{ env_path }}</code>. To get a key: Google Cloud Console →
+    APIs &amp; Services → Library → YouTube Data API v3 → Enable → Credentials →
+    Create API key.
+</p>
+
+<script src="{{ url_for('static', filename='app.js') }}?v={{ asset_version }}"></script>
+</body>
+</html>

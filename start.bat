@@ -4,7 +4,7 @@ python -c "import sys" 2>nul || (echo Python not found. & pause & exit /b)
 python -c "import flask, requests" 2>nul || python -m pip install -r requirements.txt || (pause & exit /b)
 
 if exist .env goto have_env
-if exist keys.bat call keys.bat & goto have_keys
+if exist keys.bat goto have_keys
 
 echo No .env or keys.bat found. Enter your credentials (press Enter to skip optional ones):
 set /p "YT_KEY=YouTube API key: "

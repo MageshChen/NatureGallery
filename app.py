@@ -22,6 +22,7 @@ import argparse
 import os
 import secrets
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -69,7 +70,8 @@ def load_dotenv(path=".env"):
             os.environ[key] = value
 
 
-load_dotenv(Path(__file__).resolve().parent / ".env")
+DATA_DIR = Path(os.environ.get("NG_DATA_DIR", Path(__file__).resolve().parent))
+load_dotenv(DATA_DIR / ".env")
 
 app = Flask(__name__)
 app.secret_key = secrets.token_hex(32)
@@ -81,7 +83,7 @@ AUTO_REFRESH_MS = 5 * 60 * 1000
 # Raw provider responses are cached by query/hashtag only so filter and sort
 # changes never spend another YouTube search quota call.
 CACHE = TTLCache(ttl_seconds=15 * 60, max_entries=200)
-STORE = DownloadStore("downloads")
+STORE = DownloadStore(DATA_DIR / "downloads")
 
 # The token remains in server memory. This app is designed for one local user.
 ig = {}
@@ -386,6 +388,36 @@ def downloaded_media(video_id):
     return send_from_directory(STORE.directory, best.name)
 
 
+@app.route("/settings", methods=["GET", "POST"])
+def settings():
+    message = None
+    if request.method == "POST":
+        values = {}
+        for key in ("YT_KEY", "FB_APP_ID", "FB_APP_SECRET", "FB_CONFIG_ID", "APP_BASE_URL"):
+            values[key] = request.form.get(key, "").strip()
+        lines = [f"{key}={value}" for key, value in values.items() if value]
+        (DATA_DIR / ".env").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        # Update the running process immediately without needing a restart.
+        for key, value in values.items():
+            if value:
+                os.environ[key] = value
+            else:
+                os.environ.pop(key, None)
+        CACHE.clear()
+        message = "Settings saved."
+
+    return render_template(
+        "settings.html",
+        yt_key=bool(os.environ.get("YT_KEY")),
+        fb_app_id=os.environ.get("FB_APP_ID", ""),
+        fb_secret_set=bool(os.environ.get("FB_APP_SECRET")),
+        fb_config_id=os.environ.get("FB_CONFIG_ID", ""),
+        app_base_url=os.environ.get("APP_BASE_URL", ""),
+        env_path=str(DATA_DIR / ".env"),
+        message=message,
+    )
+
+
 @app.route("/favicon.ico")
 def favicon():
     return ("", 204)
@@ -399,6 +431,9 @@ def clear_cache():
 
 @app.route("/")
 def home():
+    if not os.environ.get("YT_KEY") and not request.args.get("q"):
+        return redirect("/settings")
+
     prompt = request.args.get("q", "calm forest videos")
     sort = request.args.get("sort", "relevance")
     if sort not in SORTS:
@@ -441,6 +476,8 @@ def home():
         })
 
     static_dir = Path(app.root_path) / "static"
+    if not static_dir.is_dir():
+        static_dir = Path(sys._MEIPASS) / "static"
     asset_version = int(max(
         (static_dir / "style.css").stat().st_mtime,
         (static_dir / "app.js").stat().st_mtime,

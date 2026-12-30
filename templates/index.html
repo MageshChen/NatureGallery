@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nature Gallery</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ asset_version }}">
+</head>
+<body data-refresh-ms="{{ auto_refresh_ms }}" data-sort="{{ sort }}">
+
+<header>
+    <div class="top-row">
+        <h1>Nature Gallery</h1>
+        {% if logged_in %}
+            <span class="badge">Instagram connected</span>
+        {% else %}
+            <a href="/login">Log in for Instagram</a>
+        {% endif %}
+        <button type="button" id="theme-toggle" class="link-button" aria-label="Toggle theme">Light mode</button>
+    </div>
+
+    <form class="search" method="get" action="/" id="search-form">
+        <input
+            name="q"
+            id="search-input"
+            value="{{ prompt }}"
+            maxlength="300"
+            placeholder="How do you feel, and what videos would you like to see?"
+            required
+        >
+        <input type="hidden" name="sort" value="{{ sort }}" id="sort-hidden">
+        <button type="submit">Find videos</button>
+    </form>
+
+    <div class="presets">
+        {% for label, preset in presets %}
+            <a href="/?q={{ preset|urlencode }}&amp;sort={{ sort }}">{{ label }}</a>
+        {% endfor %}
+    </div>
+
+    <div id="recent-searches" class="presets recent-searches" aria-label="Recent searches"></div>
+
+    <div class="layout-control">
+        <label for="columns">Videos per row:</label>
+        <select id="columns">
+            <option value="2">2 (large)</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="auto">Auto</option>
+        </select>
+
+        <label for="sort-select">Sort:</label>
+        <select id="sort-select">
+            {% for option in sorts %}
+                <option value="{{ option }}" {% if option == sort %}selected{% endif %}>
+                    {{ option|capitalize }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <label for="origin-filter">Origin:</label>
+        <select id="origin-filter">
+            <option value="all">All</option>
+            <option value="likely-ai">Likely AI only</option>
+            <option value="no-ai-signal">No AI keywords</option>
+            <option value="confirmed-ai">Confirmed AI (my flags)</option>
+            <option value="confirmed-original">Confirmed original (my flags)</option>
+        </select>
+    </div>
+
+    <p class="small">
+        YouTube and Instagram do not provide an official AI-generated flag.
+        A &ldquo;Likely AI&rdquo; badge means the title, caption or description
+        mentions AI generation tools; absence of the badge does <em>not</em>
+        prove a video is original. Use the Mark buttons on a card to record
+        your own verdict locally.
+    </p>
+
+    <p class="small">
+        Results are cached for 15 minutes. The page refreshes every
+        5 minutes unless a video is playing.
+        <form method="post" action="/cache/clear" class="inline-form">
+            <input type="hidden" name="q" value="{{ prompt }}">
+            <button type="submit" class="link-button">Refresh now</button>
+        </form>
+        <span class="small">Shortcut: <kbd>/</kbd> to search, <kbd>Esc</kbd> to clear.</span>
+    </p>
+
+    <p id="refresh-banner" class="notice hidden" role="status">
+        New results are available. <a href="{{ request.full_path }}">Reload gallery</a>
+    </p>
+</header>
+
+{% if intent %}
+<section>
+    <h2>Your request</h2>
+    <div class="tags">
+        {% for mood in intent["moods"] %}
+            <span class="tag">Mood: {{ mood }}</span>
+        {% endfor %}
+        {% for subject in intent["subjects"] %}
+            <span class="tag">Subject: {{ subject }}</span>
+        {% endfor %}
+        {% for excluded in intent["excluded"] %}
+            <span class="tag">Without: {{ excluded }}</span>
+        {% endfor %}
+        {% if intent["max_seconds"] %}
+            <span class="tag">Maximum: {{ intent["max_seconds"] }} seconds</span>
+        {% endif %}
+        {% if intent["min_seconds"] %}
+            <span class="tag">Minimum: {{ intent["min_seconds"] }} seconds</span>
+        {% endif %}
+        <span class="tag">Source: {{ intent["source"] }}</span>
+    </div>
+</section>
+{% endif %}
+
+{% if job %}
+<p class="notice" id="download-status" data-job="{{ job['id'] }}">
+    {% if job['state'] == 'running' %}
+        Downloading your video in the background&hellip;
+    {% elif job['state'] == 'done' %}
+        The video was downloaded and is ready in Local videos.
+    {% else %}
+        The video could not be downloaded ({{ job['error'] }}).
+    {% endif %}
+</p>
+{% endif %}
+
+{% if download_error == "yt_dlp_missing" %}
+<p class="error">
+    yt-dlp is not installed or is not available on PATH.
+    Run: pip install yt-dlp
+</p>
+{% elif download_error == "timeout" %}
+<p class="error">The download took too long and was stopped.</p>
+{% elif download_error %}
+<p class="error">The video could not be downloaded.</p>
+{% endif %}
+
+{% for error in errors %}
+<p class="error">{{ error }}</p>
+{% endfor %}
+
+<section>
+    <h2>Search results <span id="results-count" class="small"></span></h2>
+    {% if not items %}
+        <p>No matching videos were found.</p>
+    {% endif %}
+
+    <div class="grid" id="results-grid">
+    {% for item in items %}
+        <article class="card" data-ai="{{ 'likely' if item.get('ai_signal') else 'none' }}"
+                 data-origin-key="{{ item['link'] }}">
+            {% if item["source"] == "YouTube" %}
+                <div class="player-slot" data-src="{{ item['embed'] }}"
+                     data-title="{{ item['title'] }}">
+                    <div class="lazy-player">
+                        <img class="photo" src="{{ item['poster'] }}" alt="{{ item['title'] }}"
+                             loading="lazy">
+                        <span class="play-hint">Click to play</span>
+                    </div>
+                </div>
+            {% elif item["kind"] in ["VIDEO", "REEL"] and item["src"] %}
+                <video
+                    class="player"
+                    src="{{ item['src'] }}"
+                    {% if item["poster"] %}poster="{{ item['poster'] }}"{% endif %}
+                    controls
+                    preload="metadata"
+                    playsinline
+                ></video>
+            {% elif item["kind"] in ["VIDEO", "REEL"] %}
+                <a class="player fallback" href="{{ item['link'] }}"
+                   target="_blank" rel="noopener noreferrer">
+                    Watch this video on Instagram
+                </a>
+            {% elif item["src"] %}
+                <img class="photo" src="{{ item['src'] }}"
+                     alt="{{ item['title'] }}" loading="lazy">
+            {% endif %}
+
+            <div class="card-body">
+                <span class="badge">{{ item["source"] }}</span>
+                <span class="badge">{{ item["kind"] }}</span>
+                {% if item["duration"] %}
+                    <span class="badge">{{ item["duration"] }} seconds</span>
+                {% endif %}
+                {% if item.get("ai_signal") %}
+                    <span class="badge badge-ai" title="Matched keyword: {{ item['ai_signal'] }}">
+                        Likely AI
+                    </span>
+                {% endif %}
+
+                <p class="title">{{ item["title"] }}</p>
+
+                <p class="meta">
+                    {% if item.get("channel") %}<span>{{ item["channel"] }}</span>{% endif %}
+                    {% if item.get("published") %}<span>{{ item["published"] }}</span>{% endif %}
+                </p>
+
+                <div class="origin-override">
+                    <span class="small">Mark origin:</span>
+                    <button type="button" class="mark-origin" data-verdict="ai">AI</button>
+                    <button type="button" class="mark-origin" data-verdict="original">Original</button>
+                    <button type="button" class="mark-origin" data-verdict="clear">Clear</button>
+                    <span class="origin-verdict small"></span>
+                </div>
+
+                <div class="actions">
+                    <a href="{{ item['link'] }}" target="_blank"
+                       rel="noopener noreferrer">Open original</a>
+
+                    <button type="button" class="save-link"
+                            data-link="{{ item['link'] }}">Save link</button>
+
+                    {% if item["source"] == "YouTube" %}
+                        <form method="post" action="/download" class="download-form">
+                            <input type="hidden" name="url" value="{{ item['link'] }}">
+                            <input type="hidden" name="q" value="{{ prompt }}">
+                            <button type="submit">Download</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </article>
+    {% endfor %}
+    </div>
+
+    <div class="load-more-wrap">
+        <button type="button" id="load-more" class="hidden">Show more videos</button>
+    </div>
+</section>
+
+<section>
+    <h2>Local videos</h2>
+    {% if not downloads %}
+        <p>No videos have been downloaded yet.</p>
+    {% endif %}
+
+    <div class="grid">
+    {% for video in downloads %}
+        <article class="card" data-video-id="{{ video['id'] }}">
+            <video class="player"
+                   src="/downloads/{{ video['id'] }}"
+                   controls preload="metadata"></video>
+            <div class="card-body">
+                <p class="filename" title="{{ video['name'] }}">{{ video['name'] }}</p>
+                <p class="meta"><span>{{ video['size_mb'] }} MB</span><span>{{ video['date'] }}</span></p>
+                <div class="actions">
+                    <a href="/downloads/{{ video['id'] }}">Open downloaded file</a>
+                    <button type="button" class="delete-download"
+                            data-video-id="{{ video['id'] }}">Delete</button>
+                </div>
+            </div>
+        </article>
+    {% endfor %}
+    </div>
+</section>
+
+<section>
+    <h2>Saved links</h2>
+    <div id="saved-links"></div>
+</section>
+
+<script src="{{ url_for('static', filename='app.js') }}?v={{ asset_version }}"></script>
+</body>
+</html>

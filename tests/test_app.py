@@ -251,6 +251,30 @@ def test_home_and_cache_clear(monkeypatch):
     assert response.status_code == 302
 
 
+def test_first_run_redirects_to_settings(monkeypatch):
+    monkeypatch.delenv("YT_KEY", raising=False)
+    monkeypatch.setattr(gallery, "raw_youtube", lambda intent: [])
+    client = gallery.app.test_client()
+    response = client.get("/")
+    assert response.status_code == 302
+    assert "/settings" in response.headers["Location"]
+
+
+def test_settings_page_and_save(monkeypatch, tmp_path):
+    monkeypatch.setattr(gallery, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("YT_KEY", raising=False)
+    client = gallery.app.test_client()
+
+    page = client.get("/settings")
+    assert page.status_code == 200
+    assert b"No YouTube API key is set yet" in page.data
+
+    saved = client.post("/settings", data={"YT_KEY": "test_key_123"})
+    assert saved.status_code == 200
+    assert (tmp_path / ".env").read_text(encoding="utf-8").strip() == "YT_KEY=test_key_123"
+    assert os.environ["YT_KEY"] == "test_key_123"
+
+
 def test_home_invalid_sort_falls_back(monkeypatch):
     monkeypatch.setattr(gallery, "raw_youtube", lambda intent: [])
     client = gallery.app.test_client()

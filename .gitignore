@@ -8,5 +8,6 @@ __pycache__/
 venv/
 
 build/
-dist/*
-!dist/NatureGallery-Verified.exe
+dist/
+NatureGallery.spec
+icon_preview.png

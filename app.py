@@ -394,7 +394,11 @@ def settings():
     if request.method == "POST":
         values = {}
         for key in ("YT_KEY", "FB_APP_ID", "FB_APP_SECRET", "FB_CONFIG_ID", "APP_BASE_URL"):
-            values[key] = request.form.get(key, "").strip()
+            submitted = request.form.get(key, "").strip()
+            # Leaving the secret blank keeps the existing one.
+            if key == "FB_APP_SECRET" and not submitted:
+                submitted = os.environ.get(key, "")
+            values[key] = submitted
         lines = [f"{key}={value}" for key, value in values.items() if value]
         (DATA_DIR / ".env").write_text("\n".join(lines) + "\n", encoding="utf-8")
         # Update the running process immediately without needing a restart.
@@ -406,6 +410,14 @@ def settings():
         CACHE.clear()
         message = "Settings saved."
 
+    static_dir = Path(app.root_path) / "static"
+    if not static_dir.is_dir():
+        static_dir = Path(sys._MEIPASS) / "static"
+    asset_version = int(max(
+        (static_dir / "style.css").stat().st_mtime,
+        (static_dir / "app.js").stat().st_mtime,
+    ))
+
     return render_template(
         "settings.html",
         yt_key=bool(os.environ.get("YT_KEY")),
@@ -415,6 +427,7 @@ def settings():
         app_base_url=os.environ.get("APP_BASE_URL", ""),
         env_path=str(DATA_DIR / ".env"),
         message=message,
+        asset_version=asset_version,
     )
 
 

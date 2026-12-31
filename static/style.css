@@ -353,3 +353,28 @@ kbd {
     justify-content: center;
     margin-top: 16px;
 }
+
+.settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 520px;
+}
+
+.settings-form label {
+    font-size: 14px;
+    color: var(--muted);
+    margin-top: 6px;
+}
+
+.settings-form button[type="submit"] {
+    align-self: flex-start;
+    margin-top: 8px;
+}
+
+code {
+    background: var(--badge-bg);
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 13px;
+}
